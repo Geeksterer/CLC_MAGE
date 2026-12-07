@@ -6,6 +6,8 @@ Predictive spell-weaving priority queue, 12-slot per-spec tracker, and raid util
 
 Built specifically for legacy **3.3.5a** (`Interface: 30300`), **CLC Mage** supports all four WotLK Mage specs—**Arcane**, **Fire (TTW)**, **Frostfire (FFB)**, and **Frost**—while keeping situational cooldowns and utility spells strictly in the tracker grids so you stay in full control of encounter timing.
 
+![CLC_MAGE Panel](https://i.imgur.com/YpzRywc.png)
+
 ---
 
 ## Features
