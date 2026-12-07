@@ -1,7 +1,5 @@
 # CLC Mage (v1.0.0)
 
-Addon by Copper
-
 Predictive spell-weaving priority queue, 12-slot per-spec tracker, and raid utility HUD for **World of Warcraft: Wrath of the Lich King (3.3.5a)** Mages.
 
 Built specifically for legacy **3.3.5a** (`Interface: 30300`), **CLC Mage** supports all four WotLK Mage specs—**Arcane**, **Fire (TTW)**, **Frostfire (FFB)**, and **Frost**—while keeping situational cooldowns and utility spells strictly in the tracker grids so you stay in full control of encounter timing.
@@ -43,17 +41,28 @@ Every spec has its own 12-slot layout configurable through categorized dropdowns
 
 ## Download & Installation
 
-1. Click the green **`<> Code`** button at the top of this repository and select **Download ZIP**.
-2. Open the downloaded `.zip` file. Inside the archive, locate the **`CLC_MAGE`** folder.
-3. **Do not rename the folder**—simply move/extract the `CLC_MAGE` folder inside the zip directly into your World of Warcraft `AddOns` directory:
+### Option 1: Download from Releases (Recommended)
+1. Click **Releases** on the right-hand side of this repository and open the latest release (e.g., `v1.0.0`).
+2. Under **Assets**, download the release `.zip` file.
+3. Open the downloaded `.zip` file and extract/move the **`CLC_MAGE`** folder inside directly into your World of Warcraft `AddOns` directory:
    ```text
    World of Warcraft\Interface\AddOns\CLC_MAGE\
    ```
-4. Confirm that `CLC_MAGE.toc` sits directly inside that folder:
+
+### Option 2: Download via the Green `<> Code` Button
+1. Click the green **`<> Code`** button at the top of this repository and select **Download ZIP**.
+2. Open the downloaded `.zip` file and locate the **`CLC_MAGE`** folder inside the archive.
+3. **Do not rename the folder**—just move/extract the `CLC_MAGE` folder inside the zip directly into your World of Warcraft `AddOns` directory:
+   ```text
+   World of Warcraft\Interface\AddOns\CLC_MAGE\
+   ```
+
+### Verify Installation
+1. Confirm that `CLC_MAGE.toc` sits directly inside your `CLC_MAGE` folder:
    ```text
    World of Warcraft\Interface\AddOns\CLC_MAGE\CLC_MAGE.toc
    ```
-5. Launch WoW (or run `/reload` if you were already at the character screen), open **AddOns** on the character select screen, and make sure **CLC Mage** is enabled.
+2. Launch WoW (or run `/reload` if you were already in-game), open **AddOns** on the character select screen, and make sure **CLC Mage** is enabled.
 
 ---
 
