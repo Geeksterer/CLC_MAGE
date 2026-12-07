@@ -1,0 +1,17 @@
+## Interface: 30300
+## Title: CLC Mage
+## Notes: Predictive spell-weaving priority queue and 12-slot tracker for Mages (3.3.5a)
+## Author: Copper
+## Version: 1.0.0
+## SavedVariables: CLC_MAGEDB
+
+Core.lua
+UI.lua
+BossDetect.lua
+Trackers.lua
+Rotation.lua
+Rot_Arcane.lua
+Rot_Fire.lua
+Rot_FFB.lua
+Rot_Frost.lua
+Options.lua
