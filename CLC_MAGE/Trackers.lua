@@ -253,6 +253,41 @@ local function WipeTable(t)
     end
 end
 
+-- Pre-allocated aura entry pools (eliminates per-tick table allocation churn in 25-man raids)
+local playerBuffPool = {}
+local playerDebuffPool = {}
+local targetDebuffPool = {}
+
+local function AcquireAuraEntry(pool, idx, name, icon, count, duration, expTime, rem, hasTimer, spellId, caster)
+    local entry = pool[idx]
+    if not entry then
+        entry = {}
+        pool[idx] = entry
+    end
+    entry.name = name
+    entry.icon = icon
+    entry.count = count or 0
+    entry.duration = duration or 0
+    entry.expirationTime = expTime or 0
+    entry.remaining = rem
+    entry.hasTimer = hasTimer
+    entry.spellId = spellId
+    entry.caster = caster
+    return entry
+end
+
+-- Reusable scratch entries for GetSpellCritDebuff() direct & combat-log lookups (zero per-call allocation)
+local directCritScratch = {
+    SCORCH = { source = "DIRECT" },
+    CHILL  = { source = "DIRECT" },
+    SM     = { source = "DIRECT" },
+}
+local clCritScratch = {
+    SCORCH = { caster = "raid", source = "COMBATLOG" },
+    CHILL  = { caster = "raid", source = "COMBATLOG" },
+    SM     = { caster = "raid", source = "COMBATLOG" },
+}
+
 -- In 3.3.5a, GetSpellInfo(spellName) returns non-nil only if the spell is learned in the active spellbook
 function Trackers:PlayerKnowsSpell(spellID)
     local name = GetSpellInfo(spellID)
@@ -497,16 +532,7 @@ function Trackers:RefreshState()
         local hasTimer = (expTime ~= nil and expTime > 0)
         local rem = hasTimer and (expTime - now) or 0
         if rem < 0 then rem = 0 end
-        local entry = {
-            name = name,
-            icon = icon,
-            count = count or 0,
-            duration = duration or 0,
-            expirationTime = expTime or 0,
-            remaining = rem,
-            hasTimer = hasTimer,
-            spellId = spellId,
-        }
+        local entry = AcquireAuraEntry(playerBuffPool, i, name, icon, count, duration, expTime, rem, hasTimer, spellId, "player")
         st.playerBuffs[name] = entry
         if spellId then
             st.playerBuffs[spellId] = entry
@@ -521,16 +547,7 @@ function Trackers:RefreshState()
         local hasTimer = (expTime ~= nil and expTime > 0)
         local rem = hasTimer and (expTime - now) or 0
         if rem < 0 then rem = 0 end
-        local entry = {
-            name = name,
-            icon = icon,
-            count = count or 0,
-            duration = duration or 0,
-            expirationTime = expTime or 0,
-            remaining = rem,
-            hasTimer = hasTimer,
-            spellId = spellId,
-        }
+        local entry = AcquireAuraEntry(playerDebuffPool, i, name, icon, count, duration, expTime, rem, hasTimer, spellId, nil)
         st.playerDebuffs[name] = entry
         if spellId then
             st.playerDebuffs[spellId] = entry
@@ -609,17 +626,7 @@ function Trackers:RefreshState()
             local hasTimer = (expTime ~= nil and expTime > 0)
             local rem = hasTimer and (expTime - now) or 0
             if rem < 0 then rem = 0 end
-            local entry = {
-                name = name,
-                icon = icon,
-                count = count or 0,
-                duration = duration or 0,
-                expirationTime = expTime or 0,
-                remaining = rem,
-                hasTimer = hasTimer,
-                caster = caster,
-                spellId = spellId,
-            }
+            local entry = AcquireAuraEntry(targetDebuffPool, i, name, icon, count, duration, expTime, rem, hasTimer, spellId, caster)
 
             if IsBetterAura(st.anyDebuffs[name], entry) then
                 st.anyDebuffs[name] = entry
@@ -647,6 +654,56 @@ function Trackers:RefreshState()
     return st
 end
 
+local function PickBetterCrit(best, candidate)
+    if not candidate then return best end
+    if not best then return candidate end
+    if candidate.hasTimer and not best.hasTimer then
+        return candidate
+    elseif candidate.hasTimer and best.hasTimer and candidate.remaining > best.remaining then
+        return candidate
+    end
+    return best
+end
+
+local function CheckDirectCrit(best, meta, kind, now)
+    if not meta or not meta.name or meta.name == "" then return best end
+    local name, _, icon, count, _, duration, expTime, caster, _, _, spellId = UnitDebuff("target", meta.name)
+    if not name then return best end
+    local hasTimer = (expTime ~= nil and expTime > 0)
+    local rem = hasTimer and (expTime - now) or 0
+    if rem < 0 then rem = 0 end
+    local s = directCritScratch[kind]
+    s.name = name
+    s.icon = icon or meta.icon
+    s.count = count or 0
+    s.duration = duration or 0
+    s.expirationTime = expTime or 0
+    s.remaining = rem
+    s.hasTimer = hasTimer
+    s.caster = caster
+    s.spellId = spellId
+    return PickBetterCrit(best, s)
+end
+
+local function ConsiderCLCrit(best, clMap, kind, now)
+    local rec = clMap[kind]
+    if not rec then return best end
+    local rem = rec.expTime - now
+    if rem > 0.05 then
+        local s = clCritScratch[kind]
+        s.name = rec.name
+        s.icon = rec.icon
+        s.count = rec.count or 0
+        s.duration = rec.duration
+        s.expirationTime = rec.expTime
+        s.remaining = rem
+        s.hasTimer = true
+        return PickBetterCrit(best, s)
+    end
+    clMap[kind] = nil
+    return best
+end
+
 -- Unified +5% Spell Crit debuff lookup (Improved Scorch + Winter's Chill + optional Warlock Shadow Mastery)
 -- Combines unbounded UnitDebuff scan, direct UnitDebuff(name) fallback, and COMBAT_LOG_EVENT_UNFILTERED tracking.
 function Trackers:GetSpellCritDebuff()
@@ -659,60 +716,25 @@ function Trackers:GetSpellCritDebuff()
     local respectLock = (ns.db == nil) or (ns.db.respectWarlockCrit ~= false)
     local best = nil
 
-    local function consider(candidate)
-        if not candidate then return end
-        if not best then
-            best = candidate
-            return
-        end
-        if candidate.hasTimer and not best.hasTimer then
-            best = candidate
-        elseif candidate.hasTimer and best.hasTimer and candidate.remaining > best.remaining then
-            best = candidate
-        end
-    end
-
     -- 1. Check scanned target debuffs
-    consider(st.anyDebuffs[22959])
-    consider(st.anyDebuffs[S.IMPROVED_SCORCH.name])
-    consider(st.anyDebuffs[12579])
-    consider(st.anyDebuffs[S.WINTERS_CHILL.name])
+    best = PickBetterCrit(best, st.anyDebuffs[22959])
+    best = PickBetterCrit(best, st.anyDebuffs[S.IMPROVED_SCORCH.name])
+    best = PickBetterCrit(best, st.anyDebuffs[12579])
+    best = PickBetterCrit(best, st.anyDebuffs[S.WINTERS_CHILL.name])
 
     if respectLock then
         for id in pairs(SHADOW_MASTERY_IDS) do
-            consider(st.anyDebuffs[id])
+            best = PickBetterCrit(best, st.anyDebuffs[id])
         end
-        consider(st.anyDebuffs[S.SHADOW_MASTERY.name])
+        best = PickBetterCrit(best, st.anyDebuffs[S.SHADOW_MASTERY.name])
     end
 
     -- 2. Direct UnitDebuff("target", spellName) fallback
-    local function checkDirect(meta)
-        if not meta or not meta.name or meta.name == "" then return end
-        local name, _, icon, count, _, duration, expTime, caster, _, _, spellId = UnitDebuff("target", meta.name)
-        if name then
-            local hasTimer = (expTime ~= nil and expTime > 0)
-            local rem = hasTimer and (expTime - now) or 0
-            if rem < 0 then rem = 0 end
-            consider({
-                name = name,
-                icon = icon or meta.icon,
-                count = count or 0,
-                duration = duration or 0,
-                expirationTime = expTime or 0,
-                remaining = rem,
-                hasTimer = hasTimer,
-                caster = caster,
-                spellId = spellId,
-                source = "DIRECT",
-            })
-        end
-    end
-
     if not best or not best.hasTimer then
-        checkDirect(S.IMPROVED_SCORCH)
-        checkDirect(S.WINTERS_CHILL)
+        best = CheckDirectCrit(best, S.IMPROVED_SCORCH, "SCORCH", now)
+        best = CheckDirectCrit(best, S.WINTERS_CHILL, "CHILL", now)
         if respectLock then
-            checkDirect(S.SHADOW_MASTERY)
+            best = CheckDirectCrit(best, S.SHADOW_MASTERY, "SM", now)
         end
     end
 
@@ -720,31 +742,10 @@ function Trackers:GetSpellCritDebuff()
     local guid = st.targetGUID
     local clMap = guid and combatLogCritDebuffs[guid]
     if clMap then
-        local function considerCL(kind)
-            local rec = clMap[kind]
-            if not rec then return end
-            local rem = rec.expTime - now
-            if rem > 0.05 then
-                consider({
-                    name = rec.name,
-                    icon = rec.icon,
-                    count = rec.count or 0,
-                    duration = rec.duration,
-                    expirationTime = rec.expTime,
-                    remaining = rem,
-                    hasTimer = true,
-                    caster = "raid",
-                    source = "COMBATLOG",
-                })
-            else
-                clMap[kind] = nil
-            end
-        end
-
-        considerCL("SCORCH")
-        considerCL("CHILL")
+        best = ConsiderCLCrit(best, clMap, "SCORCH", now)
+        best = ConsiderCLCrit(best, clMap, "CHILL", now)
         if respectLock then
-            considerCL("SM")
+            best = ConsiderCLCrit(best, clMap, "SM", now)
         end
     end
 
