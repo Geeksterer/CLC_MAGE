@@ -283,7 +283,7 @@ function UI:Initialize()
     castSpellText:SetText("")
     self.castSpellText = castSpellText
 
-    -- Target-of-Target Pill (sits flush to the right of the cast bar â€” catches Defile target swap!)
+    -- Target-of-Target Pill (sits flush to the right of the cast bar - catches Defile target swap!)
     local castTargetBox = CreateFrame("Frame", "CLC_MAGE_TargetCastTarget", castRow)
     castTargetBox:SetPoint("TOPRIGHT", castRow, "TOPRIGHT", 0, 0)
     castTargetBox:SetWidth(CASTTARGET_WIDTH)
@@ -739,7 +739,7 @@ function UI:UpdateAlertBanner()
 
     -- Priority 1 (Frost): Summonable Water Elemental missing
     if spec == "FROST" and ns.db.frostTrackPetAlert ~= false and st.needsPet then
-        self.alertBanner.text:SetText("|cffffffffNO PET â€” SUMMON ELEMENTAL|r")
+        self.alertBanner.text:SetText("|cffffffffNO PET - SUMMON ELEMENTAL|r")
         self.alertBanner:SetBackdropColor(0.38, 0.04, 0.04, 0.95)
         self.alertBanner:SetBackdropBorderColor(1.0, 0.22, 0.18, 1.0)
         self.alertBanner.flashMode = "URGENT"
@@ -750,8 +750,8 @@ function UI:UpdateAlertBanner()
     -- Priority 2 (All specs): Missing Armor Buff (Molten / Mage / Ice Armor)
     if ns.db.showArmorAlert ~= false and st.needsArmor then
         local msg = (spec == "FIRE" or spec == "FROSTFIRE")
-            and "|cffffffffNO ARMOR â€” CAST MOLTEN ARMOR|r"
-            or "|cffffffffNO ARMOR â€” CAST MAGE / MOLTEN ARMOR|r"
+            and "|cffffffffNO ARMOR - CAST MOLTEN ARMOR|r"
+            or "|cffffffffNO ARMOR - CAST MAGE / MOLTEN ARMOR|r"
         self.alertBanner.text:SetText(msg)
         if st.inCombat then
             self.alertBanner:SetBackdropColor(0.38, 0.04, 0.04, 0.95)
@@ -771,7 +771,7 @@ function UI:UpdateAlertBanner()
     self.alertBanner:Hide()
 end
 
--- Update the Target-of-Target pill next to the cast bar (class-colored, flashes red "Â» YOU Â«" on self-target)
+-- Update the Target-of-Target pill next to the cast bar (class-colored, flashes red ">> YOU <<" on self-target)
 function UI:UpdateTargetCastTarget(force)
     if not self.castTargetBox or ns.testMode then return end
     if not self.castRow or not self.castRow:IsShown() then return end
@@ -783,7 +783,7 @@ function UI:UpdateTargetCastTarget(force)
     self.targetCast.lastTargetGUID = ttGUID
 
     if not ttGUID then
-        self.castTargetBox.text:SetText("|cff777777â€”|r")
+        self.castTargetBox.text:SetText("|cff777777--|r")
         self.castTargetBox:SetBackdropColor(0.05, 0.07, 0.11, 0.95)
         self.castTargetBox:SetBackdropBorderColor(0.32, 0.62, 0.85, 0.90)
         self.castTargetBox.flashMode = nil
@@ -792,7 +792,7 @@ function UI:UpdateTargetCastTarget(force)
     end
 
     if UnitIsUnit("targettarget", "player") then
-        self.castTargetBox.text:SetText("|cffffffffÂ» YOU Â«|r")
+        self.castTargetBox.text:SetText("|cffffffff>> YOU <<|r")
         self.castTargetBox:SetBackdropColor(0.62, 0.05, 0.05, 0.98)
         self.castTargetBox:SetBackdropBorderColor(1.0, 0.22, 0.18, 1.0)
         self.castTargetBox.flashMode = "URGENT"
@@ -1109,7 +1109,7 @@ function UI:SetTestMode(enabled)
         self.phaseBox:SetBackdropBorderColor(0.95, 0.35, 1.00, 1.0)
         self.phaseBox.flashMode = "PROC"
 
-        self.alertBanner.text:SetText("|cffffffffNO ARMOR â€” CAST MAGE / MOLTEN ARMOR|r")
+        self.alertBanner.text:SetText("|cffffffffNO ARMOR - CAST MAGE / MOLTEN ARMOR|r")
         self.alertBanner:SetBackdropColor(0.26, 0.16, 0.04, 0.95)
         self.alertBanner:SetBackdropBorderColor(0.95, 0.72, 0.20, 0.95)
         self.alertBanner.flashMode = "READY"
@@ -1139,7 +1139,7 @@ function UI:SetTestMode(enabled)
         self.phaseBox:SetBackdropBorderColor(1.00, 0.42, 0.15, 1.0)
         self.phaseBox.flashMode = "PROC"
 
-        self.alertBanner.text:SetText("|cffffffffNO ARMOR â€” CAST MOLTEN ARMOR|r")
+        self.alertBanner.text:SetText("|cffffffffNO ARMOR - CAST MOLTEN ARMOR|r")
         self.alertBanner:SetBackdropColor(0.38, 0.04, 0.04, 0.95)
         self.alertBanner:SetBackdropBorderColor(1.0, 0.22, 0.18, 1.0)
         self.alertBanner.flashMode = "URGENT"
@@ -1169,7 +1169,7 @@ function UI:SetTestMode(enabled)
         self.phaseBox:SetBackdropBorderColor(1.00, 0.42, 0.15, 1.0)
         self.phaseBox.flashMode = "PROC"
 
-        self.alertBanner.text:SetText("|cffffffffNO ARMOR â€” CAST MOLTEN ARMOR|r")
+        self.alertBanner.text:SetText("|cffffffffNO ARMOR - CAST MOLTEN ARMOR|r")
         self.alertBanner:SetBackdropColor(0.38, 0.04, 0.04, 0.95)
         self.alertBanner:SetBackdropBorderColor(1.0, 0.22, 0.18, 1.0)
         self.alertBanner.flashMode = "URGENT"
@@ -1199,7 +1199,7 @@ function UI:SetTestMode(enabled)
         self.phaseBox:SetBackdropBorderColor(0.35, 0.85, 1.00, 1.0)
         self.phaseBox.flashMode = "PROC"
 
-        self.alertBanner.text:SetText("|cffffffffNO PET â€” SUMMON ELEMENTAL|r")
+        self.alertBanner.text:SetText("|cffffffffNO PET - SUMMON ELEMENTAL|r")
         self.alertBanner:SetBackdropColor(0.38, 0.04, 0.04, 0.95)
         self.alertBanner:SetBackdropBorderColor(1.0, 0.22, 0.18, 1.0)
         self.alertBanner.flashMode = "URGENT"
@@ -1224,7 +1224,7 @@ function UI:SetTestMode(enabled)
         self.castBar:SetStatusBarColor(0.75, 0.22, 0.25, 1)
         self.castBarBg:SetBackdropBorderColor(0.65, 0.65, 0.72, 0.95)
         self.castBar:SetValue(0.32)
-        self.castTargetBox.text:SetText("|cffffffffÂ» YOU Â«|r")
+        self.castTargetBox.text:SetText("|cffffffff>> YOU <<|r")
         self.castTargetBox:SetBackdropColor(0.62, 0.05, 0.05, 0.98)
         self.castTargetBox:SetBackdropBorderColor(1.0, 0.22, 0.18, 1.0)
         self.castTargetBox.flashMode = "URGENT"
