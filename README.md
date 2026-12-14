@@ -32,7 +32,7 @@ Every spec has its own 12-slot layout configurable through categorized dropdowns
 * **Utility & Defensives:** Ice Block *(tracks active immunity, CD, and **Hypothermia** lockout after Cold Snap)*, Invisibility, Blink, Counterspell, Frost Nova, Cone of Cold, Fire Ward, Frost Ward, Ice Barrier, Dragon's Breath, Blast Wave, Fire Blast, Arcane Barrage.
 
 ### Raid HUD & Encounter Intelligence
-* **Auto-Hiding Target Cast Bar & Target-of-Target Pill:** Appears above the HUD whenever your target casts or channels, showing interrupt status and the boss's current target (flashing red **`» YOU «`** for instant mechanic/Defile awareness).
+* **Auto-Hiding Target Cast Bar & Target-of-Target Pill:** Appears above the HUD whenever your target casts or channels, showing interrupt status and the boss's current target (flashing red **`» YOU «`** for instant mechanic/Spell awareness).
 * **Mana Bar & Phase Badge:** Displays current mana with a configurable floor/conserve tick mark alongside a live spec badge (`BURN xN` / `CONS xN` / `AB xN`, `FURY XX%` at `<= 35%` HP, `FoF xN` / `BF`, `AOE XX%`, and `*` when Scorch Mode is active).
 * **Time-To-Die (TTD) Engine:** Built-in 3.3.5a raid boss and encounter-add database (ICC, RS, ToC, Ulduar, Naxx, VoA, OS, EoE, Onyxia) with Heroism/Bloodlust DPS normalization and the Lich King 10% phase-end floor. Only appears once the estimate is certain and automatically gates **Living Bomb** and Arcane final-burn timing.
 * **Alert Banner:** Docks under the Mana Bar to warn when **Molten / Mage / Ice Armor** is missing (all specs) or when a Frost Mage's **Water Elemental** is missing and off cooldown.
@@ -79,7 +79,7 @@ Every spec has its own 12-slot layout configurable through categorized dropdowns
 * **Manage Cooldowns on Your Terms:** Watch the Right Grid for **Mirror Image**, **Combustion**, **Icy Veins**, **Arcane Power**, **Evocation**, **Mana Sapphire** *(charges shown in the bottom-right corner)*, and **Engineering Gloves**, firing them to match Heroism/Bloodlust, phase transitions, or threat resets.
 * **Watch Living Bomb & TTD:** On pull (before TTD is certain), **Living Bomb** is suggested immediately. Once a mob or boss drops below the 12s known TTD cutoff, **Living Bomb** is automatically suppressed so you don't lose the final explosion.
 * **Swap Smoothly Between Single-Target and AoE:** Casting **Blizzard**, **Flamestrike**, or **Arcane Explosion** *(Arcane)* switches the badge to `AOE` and calms the queue until you cast a single-target spell again.
-* **React to Boss Casts:** Keep an eye on the top cast bar during encounters like Lich King—if the boss snaps to you for **Defile** or another targeted cast, the right-hand pill flashes red with **`» YOU «`** so you can **Blink** or move immediately.
+* **React to Boss Casts:** Keep an eye on the top cast bar during encounters like Lich King—if the boss snaps to you for a spell or another targeted cast, the right-hand pill flashes red with **`» YOU «`** so you can **Blink** or move immediately.
 
 ---
 
