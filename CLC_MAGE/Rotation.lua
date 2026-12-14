@@ -5,6 +5,10 @@ local Rotation = {}
 ns.Rotation = Rotation
 Rotation.engines = {}
 Rotation.lastQueue = {}
+Rotation.lastQueuePool = { {}, {}, {} }
+Rotation.sim = {}
+Rotation.lastKnownGCD = 1.35
+Rotation.abDebuffDuration = 8.0
 
 local GetTime = GetTime
 local GetSpellInfo = GetSpellInfo
@@ -15,6 +19,8 @@ local max = math.max
 local min = math.min
 
 local AOE_GRACE_SECONDS = 4.5
+local TARGET_AURA_THROTTLE = 0.03 -- 33 Hz cap on target UNIT_AURA bursts in 25-man raids
+local lastTargetAuraUpdate = 0
 
 local function SpellMeta(spellID, tag, isHardCast)
     local name, _, icon = GetSpellInfo(spellID)
@@ -115,15 +121,26 @@ function Rotation:GetManaCost(spell)
     return cost or 0
 end
 
--- Scorch is a baseline 1.5s cast unaffected by talent cast-time reductions, making it an exact haste-scaled GCD probe
+-- Scorch is a baseline 1.5s cast unaffected by talent cast-time reductions, making it an exact haste-scaled GCD probe.
+-- Under Presence of Mind, Scorch reports 0ms cast time; fall back to live GCD duration or last cached valid GCD.
 function Rotation:GetGCD()
     local scorchCast = self:GetCastTime(RS.SCORCH)
     if scorchCast and scorchCast > 0 then
-        if scorchCast < 1.0 then return 1.0 end
-        if scorchCast > 1.5 then return 1.5 end
+        if scorchCast < 1.0 then scorchCast = 1.0 end
+        if scorchCast > 1.5 then scorchCast = 1.5 end
+        self.lastKnownGCD = scorchCast
         return scorchCast
     end
-    return 1.35
+
+    if ns.Trackers and ns.Spells and ns.Spells.ARCANE_INTELLECT then
+        local _, _, gcdDur = ns.Trackers:GetSpellCD(ns.Spells.ARCANE_INTELLECT.name)
+        if gcdDur and gcdDur >= 1.0 and gcdDur <= 1.5 then
+            self.lastKnownGCD = gcdDur
+            return gcdDur
+        end
+    end
+
+    return self.lastKnownGCD or 1.35
 end
 
 -- Determine whether a cast spell should trigger AoE Mode
@@ -270,13 +287,9 @@ function Rotation:ApplySpellOutcome(sim, spell, spec, isFromCurrentCast)
             local baseChan = (sim.missileBarrageRem > 0.1) and 2.5 or 5.0
             castTime = baseChan * (gcd / 1.5)
         elseif spell == RS.ARCANE_BLAST then
+            -- In WotLK 3.3.5a, Arcane Blast stacks scale damage & mana cost only (never cast time)
             castTime = self:GetCastTime(spell)
             if castTime <= 0 then castTime = 2.0 end
-            -- Account for additional AB stacks gained during simulation (-0.1s per extra stack)
-            local extraStacks = sim.arcaneBlastStacks - sim.realArcaneBlastStacks
-            if extraStacks ~= 0 then
-                castTime = max(1.0, castTime - (extraStacks * 0.1))
-            end
         else
             castTime = self:GetCastTime(spell)
         end
@@ -314,7 +327,7 @@ function Rotation:ApplySpellOutcome(sim, spell, spec, isFromCurrentCast)
 
     elseif spell == RS.ARCANE_BLAST then
         sim.arcaneBlastStacks = min(4, sim.arcaneBlastStacks + 1)
-        sim.arcaneBlastRem = 6.0
+        sim.arcaneBlastRem = self.abDebuffDuration or 8.0
 
     elseif spell == RS.ARCANE_MISSILES then
         sim.arcaneBlastStacks = 0
@@ -358,8 +371,9 @@ function Rotation:ApplySpellOutcome(sim, spell, spec, isFromCurrentCast)
         end
 
     elseif spell == RS.FROSTBOLT then
-        -- Leave the final FoF charge available right after Frostbolt so an instant Shatter weave can follow
-        if not isFromCurrentCast and sim.fofStacks > 1 then
+        -- Decrement down to 1 charge on both in-progress and simulated Frostbolts so the final FoF charge
+        -- is ready for an instant Shatter weave (Deep Freeze / Brain Freeze FFB / Ice Lance) right behind it
+        if sim.fofStacks > 1 then
             sim.fofStacks = sim.fofStacks - 1
         end
     end
@@ -386,50 +400,52 @@ function Rotation:BuildSimState(spec)
 
     local abStacks = abDebuff and (abDebuff.count > 0 and abDebuff.count or 1) or 0
     local abRem = abDebuff and abDebuff.remaining or 0
+    if abDebuff and abDebuff.duration and abDebuff.duration > 0 then
+        self.abDebuffDuration = abDebuff.duration
+    end
     local fofStacks = fofBuff and (fofBuff.count > 0 and fofBuff.count or 1) or 0
     local fofRem = fofBuff and fofBuff.remaining or 0
 
     local abarrCD, _, abarrDur = ns.Trackers:GetSpellCD(S.ARCANE_BARRAGE.name)
     local dfCD, _, dfDur = ns.Trackers:GetSpellCD(S.DEEP_FREEZE.name)
 
-    local sim = {
-        timeOffset = 0,
-        gcd = self:GetGCD(),
-        inCombat = st.inCombat,
-        targetHP = st.targetHP,
-        targetTTD = st.targetTTD,
-        isBoss = st.isBoss,
-        isEncounterAdd = st.isEncounterAdd,
-        needsCritDebuff = st.needsCritDebuff,
-        hasLivingPet = st.hasLivingPet,
-        needsPet = st.needsPet,
-        manaPct = st.manaPct,
-        manaMax = st.manaMax,
-        isChanneling = st.isChanneling,
-        currentCastRemaining = st.castRemaining,
-        lastWasHardCast = false,
+    local sim = self.sim
+    sim.timeOffset = 0
+    sim.gcd = self:GetGCD()
+    sim.inCombat = st.inCombat
+    sim.targetHP = st.targetHP
+    sim.targetTTD = st.targetTTD
+    sim.isBoss = st.isBoss
+    sim.isEncounterAdd = st.isEncounterAdd
+    sim.needsCritDebuff = st.needsCritDebuff
+    sim.hasLivingPet = st.hasLivingPet
+    sim.needsPet = st.needsPet
+    sim.manaPct = st.manaPct
+    sim.manaMax = st.manaMax
+    sim.isChanneling = st.isChanneling
+    sim.currentCastRemaining = st.castRemaining
+    sim.lastWasHardCast = false
 
-        -- Arcane state
-        arcaneBlastStacks = abStacks,
-        realArcaneBlastStacks = abStacks,
-        arcaneBlastRem = abRem,
-        missileBarrageRem = mbBuff and mbBuff.remaining or 0,
-        arcaneBarrageCD = (abarrDur and abarrDur > 1.6) and abarrCD or 0,
-        arcanePowerActive = st.arcanePowerActive,
-        icyVeinsActive = st.icyVeinsActive,
+    -- Arcane state
+    sim.arcaneBlastStacks = abStacks
+    sim.realArcaneBlastStacks = abStacks
+    sim.arcaneBlastRem = abRem
+    sim.missileBarrageRem = mbBuff and mbBuff.remaining or 0
+    sim.arcaneBarrageCD = (abarrDur and abarrDur > 1.6) and abarrCD or 0
+    sim.arcanePowerActive = st.arcanePowerActive
+    sim.icyVeinsActive = st.icyVeinsActive
 
-        -- Fire / Frostfire state
-        livingBombRem = lbDebuff and lbDebuff.remaining or 0,
-        critDebuffRem = critRem,
-        hotStreakRem = hsBuff and hsBuff.remaining or 0,
-        heatingUp = st.heatingUp,
+    -- Fire / Frostfire state
+    sim.livingBombRem = lbDebuff and lbDebuff.remaining or 0
+    sim.critDebuffRem = critRem
+    sim.hotStreakRem = hsBuff and hsBuff.remaining or 0
+    sim.heatingUp = st.heatingUp
 
-        -- Frost state
-        fofStacks = fofStacks,
-        fofRem = fofRem,
-        brainFreezeRem = bfBuff and bfBuff.remaining or 0,
-        deepFreezeCD = (dfDur and dfDur > 1.6) and dfCD or 0,
-    }
+    -- Frost state
+    sim.fofStacks = fofStacks
+    sim.fofRem = fofRem
+    sim.brainFreezeRem = bfBuff and bfBuff.remaining or 0
+    sim.deepFreezeCD = (dfDur and dfDur > 1.6) and dfCD or 0
 
     -- Apply projectile in-flight / server aura-sync guards for the active target
     local targetGUID = UnitGUID("target")
@@ -578,7 +594,11 @@ function Rotation:Update()
                     flashMode = flashHint
                 end
                 ns.UI:SetPrioritySlot(slot, spell.icon, flashMode, cdStart, cdDur, spell.tag)
-                self.lastQueue[slot] = { tag = spell.tag, name = spell.name, reason = reason or "rotation" }
+                local q = self.lastQueuePool[slot]
+                q.tag = spell.tag
+                q.name = spell.name
+                q.reason = reason or "rotation"
+                self.lastQueue[slot] = q
                 if not aoeStandbyShown then
                     self:ApplySpellOutcome(sim, spell, spec, false)
                 end
@@ -658,20 +678,28 @@ rFrame:SetScript("OnEvent", function(_, event, unit, spellName)
 
     elseif event == "PLAYER_TARGET_CHANGED" then
         WipeInFlight()
+        lastTargetAuraUpdate = 0
         Rotation.inFlightTargetGUID = UnitGUID("target")
         if not ns.testMode and ns.Trackers then
-            ns.Trackers:RefreshState()
+            ns.Trackers:Update()
             Rotation:Update()
         end
 
-    elseif unit == "player" then
-        if event == "UNIT_AURA" then
-            if not ns.testMode and ns.Trackers then
+    elseif event == "UNIT_AURA" then
+        if ns.testMode or not ns.Trackers then return end
+        if unit == "player" then
+            ns.Trackers:Update()
+            Rotation:Update()
+        elseif unit == "target" then
+            local now = GetTime()
+            if (now - lastTargetAuraUpdate) >= TARGET_AURA_THROTTLE then
+                lastTargetAuraUpdate = now
                 ns.Trackers:Update()
                 Rotation:Update()
             end
-            return
         end
+
+    elseif unit == "player" then
 
         if event == "UNIT_SPELLCAST_START" then
             local activeName = (spellName and spellName ~= "") and spellName or UnitCastingInfo("player")
